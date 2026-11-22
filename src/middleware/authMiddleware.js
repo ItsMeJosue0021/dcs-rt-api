@@ -14,13 +14,13 @@ async function requireAuth(req, res, next) {
     const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
     try {
         const [rows] = await pool.query(
-            `SELECT s.token_hash, s.csrf_token, u.id, u.email, u.name, u.role, u.is_active
+            `SELECT s.token_hash, s.csrf_token, u.id, u.email, u.username, u.name, u.role, u.is_active
              FROM sessions s JOIN users u ON u.id = s.user_id
              WHERE s.token_hash = ? AND s.expires_at > UTC_TIMESTAMP() AND u.is_active = TRUE`,
             [tokenHash]
         );
         if (!rows.length) return res.status(401).json({ error: 'Your session expired. Sign in again.' });
-        req.user = { id: rows[0].id, email: rows[0].email, name: rows[0].name, role: rows[0].role };
+        req.user = { id: rows[0].id, email: rows[0].email, username: rows[0].username, name: rows[0].name, role: rows[0].role };
         req.csrfToken = rows[0].csrf_token;
         req.sessionTokenHash = rows[0].token_hash;
         return next();

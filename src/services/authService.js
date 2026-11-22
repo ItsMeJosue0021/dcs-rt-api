@@ -6,16 +6,17 @@ function publicUser(user) {
     return {
         id: user.id,
         email: user.email,
+        username: user.username,
         name: user.name,
         role: user.role,
         is_active: Boolean(user.is_active)
     };
 }
 
-async function findUserByEmail(email) {
+async function findUserByIdentifier(identifier) {
     const [rows] = await pool.query(
-        'SELECT *, (locked_until IS NOT NULL AND locked_until > UTC_TIMESTAMP()) AS is_locked FROM users WHERE email = ?',
-        [email]
+        'SELECT *, (locked_until IS NOT NULL AND locked_until > UTC_TIMESTAMP()) AS is_locked FROM users WHERE email = ? OR username = ? LIMIT 1',
+        [identifier, identifier]
     );
     return rows[0] || null;
 }
@@ -57,7 +58,7 @@ async function insertAudit(connection, actor, { action, entityType, entityId, en
 
 async function listUsers() {
     const [rows] = await pool.query(
-        'SELECT id, email, name, role, is_active, created_at, last_login_at FROM users ORDER BY name ASC'
+        'SELECT id, email, username, name, role, is_active, created_at, last_login_at FROM users ORDER BY name ASC'
     );
     return rows;
 }
@@ -69,20 +70,20 @@ async function listAuditLogs() {
     return rows.map((row) => ({ ...row, details: typeof row.details === 'string' ? JSON.parse(row.details) : row.details }));
 }
 
-async function createUser({ email, name, role, passwordHash }, actor) {
+async function createUser({ email, username, name, role, passwordHash }, actor) {
     const connection = await pool.getConnection();
     try {
         await connection.beginTransaction();
         const [result] = await connection.query(
-            'INSERT INTO users (email, name, role, password_hash) VALUES (?, ?, ?, ?)',
-            [email, name, role, passwordHash]
+            'INSERT INTO users (email, username, name, role, password_hash) VALUES (?, ?, ?, ?, ?)',
+            [email, username, name, role, passwordHash]
         );
         await insertAudit(connection, actor, {
             action: 'created', entityType: 'user', entityId: result.insertId, entityLabel: email,
-            details: { after: { email, name, role, is_active: true } }
+            details: { after: { email, username, name, role, is_active: true } }
         });
         await connection.commit();
-        return { id: result.insertId, email, name, role, is_active: true };
+        return { id: result.insertId, email, username, name, role, is_active: true };
     } catch (error) {
         await connection.rollback();
         throw error;
@@ -95,7 +96,7 @@ async function updateUserAccess(id, { role, is_active, passwordHash }, actor) {
     const connection = await pool.getConnection();
     try {
         await connection.beginTransaction();
-        const [rows] = await connection.query('SELECT id, email, name, role, is_active FROM users WHERE id = ? FOR UPDATE', [id]);
+        const [rows] = await connection.query('SELECT id, email, username, name, role, is_active FROM users WHERE id = ? FOR UPDATE', [id]);
         const current = rows[0];
         if (!current) {
             await connection.rollback();
@@ -172,7 +173,7 @@ async function changePassword(userId, currentPassword, newPassword, actor, curre
 
 module.exports = {
     publicUser,
-    findUserByEmail,
+    findUserByIdentifier,
     recordFailedLogin,
     clearFailedLogins,
     createSession,

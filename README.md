@@ -51,6 +51,8 @@ The command asks for a password interactively and does not echo it. Run it from 
 9. Apply all SQL files in `migrations/` to the Railway database in numeric order. You can use `railway connect <mysql-service-name>` (requires the local MySQL client) and paste each SQL file into the session, or connect a GUI client through `railway connect <mysql-service-name> --tunnel-only`. Do not run a migration a second time if its columns/tables already exist; the SQL files are not an automatic migration runner.
 10. Create the first admin after migrations. Use `railway ssh --service <api-service-name> -- npm run bootstrap-admin -- admin@example.edu` from a terminal. This runs inside the deployed API container and can reach Railway's private database. The command prompts for the password; do not place it in a command argument or environment variable.
 
+Migration 005 gives existing accounts a username based on the email prefix and account ID. New accounts receive a username when created by an administrator. Users can sign in with either their username or email; usernames are visible in the Users table.
+
 ### Persist uploaded PDFs
 
 Railway's container filesystem is ephemeral. Attach a Railway Volume to the API service, set its mount path to `/app/uploads`, and set the API variable `UPLOADS_DIR=/app/uploads`. The app will create the directory if needed when handling uploads. Existing local `uploads/` files are not copied automatically; migrate any files you need to retain before switching.

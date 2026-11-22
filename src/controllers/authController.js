@@ -16,18 +16,21 @@ function clearSessionCookie(req, res) {
 }
 
 async function signIn(req, res) {
-    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const identifier = typeof req.body?.identifier === 'string'
+        ? req.body.identifier.trim().toLowerCase()
+        : typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
     const password = req.body?.password;
-    if (!email || typeof password !== 'string') return res.status(400).json({ error: 'Email and password are required.' });
+    if (!identifier || typeof password !== 'string') return res.status(400).json({ error: 'Username or email and password are required.' });
+    if (identifier.length > 255) return res.status(400).json({ error: 'Username or email is too long.' });
     if (password.length > 256) return res.status(400).json({ error: 'Password is too long.' });
 
     try {
-        const user = await authService.findUserByEmail(email);
+        const user = await authService.findUserByIdentifier(identifier);
         if (user?.is_locked) return res.status(429).json({ error: 'Too many failed attempts. Try again in 15 minutes.' });
         const validPassword = user?.is_active && await passwordService.verifyPassword(password, user.password_hash);
         if (!validPassword) {
             if (user) await authService.recordFailedLogin(user.id);
-            return res.status(401).json({ error: 'Email or password is incorrect.' });
+            return res.status(401).json({ error: 'Username, email, or password is incorrect.' });
         }
 
         await authService.clearFailedLogins(user.id);

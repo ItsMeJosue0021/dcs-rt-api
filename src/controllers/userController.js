@@ -13,10 +13,14 @@ function listAuditLogs(req, res, next) {
 
 async function createUser(req, res, next) {
     const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const username = typeof req.body?.username === 'string' ? req.body.username.trim().toLowerCase() : '';
     const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
     const { role, password } = req.body || {};
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 255) {
         return res.status(400).json({ error: 'Provide a valid email address.' });
+    }
+    if (!/^[a-z0-9][a-z0-9._-]{2,31}$/.test(username)) {
+        return res.status(400).json({ error: 'Username must be 3 to 32 characters and use letters, numbers, dots, underscores, or hyphens.' });
     }
     if (!name || name.length > 255) return res.status(400).json({ error: 'Name is required and must be 255 characters or fewer.' });
     if (!ROLES.has(role)) return res.status(400).json({ error: 'Provide a valid role.' });
@@ -24,10 +28,10 @@ async function createUser(req, res, next) {
         return res.status(400).json({ error: 'Passwords must be between 12 and 256 characters.' });
     }
     try {
-        const user = await authService.createUser({ email, name, role, passwordHash: await passwordService.hashPassword(password) }, req.user);
+        const user = await authService.createUser({ email, username, name, role, passwordHash: await passwordService.hashPassword(password) }, req.user);
         return res.status(201).json(user);
     } catch (error) {
-        if (error.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'An account with that email already exists.' });
+        if (error.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'That username or email is already in use.' });
         return next(error);
     }
 }

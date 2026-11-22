@@ -43,21 +43,36 @@ async function main() {
     const connection = await pool.getConnection();
     try {
         await connection.beginTransaction();
+        const [existingUsers] = await connection.query('SELECT id, username FROM users WHERE email = ? FOR UPDATE', [email]);
+        const existingUser = existingUsers[0];
+        const baseUsername = email.split('@')[0]
+            .toLowerCase()
+            .replace(/[^a-z0-9._-]/g, '')
+            .replace(/^[^a-z0-9]+/, '')
+            .slice(0, 26) || 'admin';
+        let username = existingUser?.username || baseUsername;
+        let suffix = 1;
+        while (!existingUser) {
+            const [matches] = await connection.query('SELECT id FROM users WHERE username = ?', [username]);
+            if (!matches.length) break;
+            username = `${baseUsername.slice(0, 27)}-${suffix}`;
+            suffix += 1;
+        }
         await connection.query(
-            `INSERT INTO users (email, name, role, password_hash, is_active)
-             VALUES (?, ?, 'admin', ?, TRUE)
+            `INSERT INTO users (email, username, name, role, password_hash, is_active)
+             VALUES (?, ?, ?, 'admin', ?, TRUE)
              ON DUPLICATE KEY UPDATE name = VALUES(name), role = 'admin', password_hash = VALUES(password_hash), is_active = TRUE,
                failed_login_attempts = 0, locked_until = NULL`,
-            [email, name, passwordHash]
+            [email, username, name, passwordHash]
         );
-        const [rows] = await connection.query('SELECT id FROM users WHERE email = ?', [email]);
+        const [rows] = await connection.query('SELECT id, username FROM users WHERE email = ?', [email]);
         await connection.query(
             `INSERT INTO audit_logs (actor_user_id, actor_email, action, entity_type, entity_id, entity_label, details)
              VALUES (NULL, 'system', 'bootstrapped', 'user', ?, ?, JSON_OBJECT('role', 'admin'))`,
             [String(rows[0].id), email]
         );
         await connection.commit();
-        console.log(`Administrator account prepared for ${email}.`);
+        console.log(`Administrator account prepared for ${email} (username: ${rows[0].username}).`);
     } catch (error) {
         await connection.rollback();
         throw error;
