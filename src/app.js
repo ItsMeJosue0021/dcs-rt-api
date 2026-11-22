@@ -1,6 +1,5 @@
 const express = require('express');
 const cors = require('cors');
-const multer = require('multer');
 const { uploadsDir } = require('./config/paths');
 const researchRoutes = require('./routes/researchRoutes');
 const authRoutes = require('./routes/authRoutes');
@@ -39,15 +38,6 @@ app.use('/api/research', researchRoutes);
 
 app.use((error, req, res, next) => {
     if (res.headersSent) return next(error);
-    if (error instanceof multer.MulterError) {
-        const status = error.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
-        return res.status(status).json({ error: error.code === 'LIMIT_FILE_SIZE'
-            ? 'PDF files must be 10 MB or smaller.'
-            : 'Invalid file upload.' });
-    }
-    if (error.message === 'Only PDF files allowed!') {
-        return res.status(400).json({ error: error.message });
-    }
     if (error.message === 'Origin is not allowed by CORS') {
         return res.status(403).json({ error: 'Origin is not allowed.' });
     }

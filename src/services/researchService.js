@@ -95,7 +95,7 @@ async function updateResearch(id, data, before, actor) {
             status = ?,
             website_url = ?,
             academic_year = ?,
-            pdf_url = COALESCE(?, pdf_url)
+            pdf_url = IF(?, ?, pdf_url)
         WHERE id = ?
     `;
 
@@ -113,6 +113,7 @@ async function updateResearch(id, data, before, actor) {
             data.status,
             data.website_url || null,
             data.academic_year,
+            Boolean(data.update_pdf_url),
             data.pdf_url,
             id
         ]);
@@ -123,7 +124,7 @@ async function updateResearch(id, data, before, actor) {
                 entityLabel: data.title,
                 details: {
                     before,
-                    after: { ...data, pdf_url: data.pdf_url || before.pdf_url }
+                    after: { ...data, pdf_url: data.update_pdf_url ? data.pdf_url : before.pdf_url }
                 }
             });
         }

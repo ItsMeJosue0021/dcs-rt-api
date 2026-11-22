@@ -53,11 +53,9 @@ The command asks for a password interactively and does not echo it. Run it from 
 
 Migration 005 gives existing accounts a username based on the email prefix and account ID. New accounts receive a username when created by an administrator. Users can sign in with either their username or email; usernames are visible in the Users table.
 
-### Persist uploaded PDFs
+### Manuscript storage
 
-Railway's container filesystem is ephemeral. Attach a Railway Volume to the API service, set its mount path to `/app/uploads`, and set the API variable `UPLOADS_DIR=/app/uploads`. The app will create the directory if needed when handling uploads. Existing local `uploads/` files are not copied automatically; migrate any files you need to retain before switching.
-
-Set regular database backups in Railway and keep a separate backup of uploaded PDFs. A database backup does not include files on the API volume. Railway Free includes only 0.5 GB of volume storage; check your plan's current limits before uploading many manuscripts.
+New manuscripts use Google Drive share links, so they are not stored on Railway. Give repository users Viewer access to each linked file. Existing PDFs uploaded to the API remain in its `uploads/` directory and require a Railway Volume mounted at `/app/uploads` with `UPLOADS_DIR=/app/uploads`. The app removes an existing uploaded PDF when its record is updated with a Drive link. A database backup does not include PDFs in the API volume.
 
 ## Configuration
 

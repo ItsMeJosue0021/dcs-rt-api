@@ -7,7 +7,7 @@ const ALLOWED_TYPES = new Set(['Capstone', 'Thesis']);
 const ALLOWED_STATUSES = new Set(['MOR', 'Part A', 'Part B', 'Finished']);
 const REQUIRED_FIELDS = ['title', 'authors', 'adviser', 'critic', 'status'];
 
-function validateResearch(data) {
+function validateResearch(data = {}) {
     for (const field of REQUIRED_FIELDS) {
         if (typeof data[field] !== 'string' || !data[field].trim()) {
             return `${field} is required.`;
@@ -43,11 +43,19 @@ function validateResearch(data) {
             return 'website_url must be a valid HTTP or HTTPS URL.';
         }
     }
+    if (data.manuscript_url !== undefined && typeof data.manuscript_url !== 'string') {
+        return 'manuscript_url must be a string.';
+    }
+    if (data.manuscript_url && data.manuscript_url.trim()) {
+        try {
+            const url = new URL(data.manuscript_url);
+            if (url.protocol !== 'https:' || !['drive.google.com', 'docs.google.com'].includes(url.hostname)) throw new Error();
+            if (data.manuscript_url.length > 500) return 'manuscript_url must be 500 characters or fewer.';
+        } catch {
+            return 'Manuscript link must be a valid Google Drive HTTPS URL.';
+        }
+    }
     return null;
-}
-
-async function discardUploadedFile(req) {
-    if (req.file?.path) await fs.unlink(req.file.path).catch(() => {});
 }
 
 function validId(id) {
@@ -65,12 +73,11 @@ async function removeStoredPdf(pdfUrl, label) {
 async function createResearch(req, res) {
     const validationError = validateResearch(req.body);
     if (validationError) {
-        await discardUploadedFile(req);
         return res.status(400).json({ error: validationError });
     }
 
     try {
-        const pdf_url = req.file ? `/uploads/${req.file.filename}` : null;
+        const pdf_url = req.body.manuscript_url?.trim() || null;
         const id = await researchService.createResearch({
             ...req.body,
             abstract: req.body.status === 'Finished' ? req.body.abstract.trim() : '',
@@ -79,7 +86,6 @@ async function createResearch(req, res) {
         }, req.user);
         return res.status(201).json({ id });
     } catch (error) {
-        await discardUploadedFile(req);
         console.error('Create research failed:', error);
         return res.status(500).json({ error: 'Unable to create the research record.' });
     }
@@ -110,33 +116,31 @@ async function deleteResearch(req, res) {
 
 async function updateResearch(req, res) {
     if (!validId(req.params.id)) {
-        await discardUploadedFile(req);
         return res.status(400).json({ error: 'id must be a positive integer.' });
     }
     const validationError = validateResearch(req.body);
     if (validationError) {
-        await discardUploadedFile(req);
         return res.status(400).json({ error: validationError });
     }
 
     try {
         const existing = await researchService.getResearchById(req.params.id);
         if (!existing) {
-            await discardUploadedFile(req);
             return res.status(404).json({ error: 'Research record not found.' });
         }
 
-        const pdf_url = req.file ? `/uploads/${req.file.filename}` : null;
+        const update_pdf_url = req.body.manuscript_url !== undefined;
+        const pdf_url = req.body.manuscript_url?.trim() || null;
         await researchService.updateResearch(req.params.id, {
             ...req.body,
             abstract: req.body.status === 'Finished' ? req.body.abstract.trim() : '',
             description: req.body.status === 'Finished' ? '' : req.body.description.trim(),
-            pdf_url
+            pdf_url,
+            update_pdf_url
         }, existing, req.user);
-        if (req.file) await removeStoredPdf(existing.pdf_url, 'replaced');
+        if (update_pdf_url) await removeStoredPdf(existing.pdf_url, 'replaced');
         return res.json({ message: 'Updated successfully' });
     } catch (error) {
-        await discardUploadedFile(req);
         console.error('Update research failed:', error);
         return res.status(500).json({ error: 'Unable to update the research record.' });
     }
